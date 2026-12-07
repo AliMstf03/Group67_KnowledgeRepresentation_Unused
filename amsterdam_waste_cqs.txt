@@ -1,0 +1,79 @@
+% Household Packaging Waste Sorting in Amsterdam
+% Nemo Datalog knowledge base for the competency questions.
+% Sources: https://www.amsterdam.nl/en/waste-recycling/sorting-your-waste/
+% All packaging objects below are non-existing test examples.
+
+% Example 1: clean, dry cardboard box and detachable plastic insert.
+has_part(package1, box1).
+has_part(package1, insert1).
+material(box1, cardboard).
+material(insert1, plastic).
+condition(box1, clean).
+condition(box1, dry).
+detachable(box1, insert1).
+
+
+% Example 2: an empty food jar with a lid (CQ3).
+has_part(package3, jar1).
+has_part(package3, lid1).
+material(jar1, glass).
+food_drink_container(jar1).
+empty(jar1).
+lid(lid1).
+attached(jar1, lid1).
+
+% Example 3: a wet cardboard box (CQ4).
+has_part(package4, box4).
+material(box4, cardboard).
+condition(box4, wet).
+
+% Example 4: unknown cardboard condition, known plastic insert (CQ5).
+has_part(package2, box2).
+has_part(package2, insert2).
+material(box2, cardboard).
+material(insert2, plastic).
+detachable(box2, insert2).
+
+% Example 5: dry cardboard with no recorded cleanliness (CQ6).
+has_part(package5, box5).
+material(box5, cardboard).
+condition(box5, dry).
+
+% CQ1: derive recommended bins (do not directly assert answers).
+packaging_part(?X) :- has_part(?P, ?X).
+paper_eligible(?X) :- packaging_part(?X), material(?X, cardboard), condition(?X, clean), condition(?X, dry).
+paper_eligible(?X) :- packaging_part(?X), material(?X, paper), condition(?X, clean), condition(?X, dry).
+recommended_bin(?X, paper_bin) :- paper_eligible(?X).
+recommended_bin(?X, residual_bin) :- packaging_part(?X), material(?X, plastic).
+recommended_bin(?X, glass_bin) :- packaging_part(?X), material(?X, glass), food_drink_container(?X).
+
+% CQ2: detachable parts with different destinations should be separated.
+separate_parts(?P, ?X, ?Y) :- has_part(?P, ?X), has_part(?P, ?Y), detachable(?X, ?Y), recommended_bin(?X, ?B1), recommended_bin(?Y, ?B2), ?B1 != ?B2.
+
+% CQ3: lid of an empty glass food jar can stay on.
+keep_lid_on(?Jar, ?Lid) :- material(?Jar, glass), food_drink_container(?Jar), empty(?Jar), lid(?Lid), attached(?Jar, ?Lid), recommended_bin(?Jar, glass_bin).
+
+% CQ4: wet cardboard is not suitable for the paper bin.
+not_paper_bin(?X) :- packaging_part(?X), material(?X, cardboard), condition(?X, wet).
+
+% CQ5: known parts can still be classified if another part is unknown.
+package_advice(?P, ?X, ?Bin) :- has_part(?P, ?X), recommended_bin(?X, ?Bin).
+
+% CQ6: observed dry cardboard part needs a cleanliness check
+% if neither clean nor dirty was recorded (stratified negation).
+needs_information(?X, cleanliness) :- packaging_part(?X), material(?X, cardboard), condition(?X, dry), ~condition(?X, clean), ~condition(?X, dirty).
+
+% CQ7: trace the recommendation to a reason.
+explanation(?X, paper_bin, clean_dry_cardboard) :- recommended_bin(?X, paper_bin), material(?X, cardboard).
+explanation(?X, paper_bin, clean_dry_paper) :- recommended_bin(?X, paper_bin), material(?X, paper).
+explanation(?X, residual_bin, plastic_packaging) :- recommended_bin(?X, residual_bin), material(?X, plastic).
+explanation(?X, glass_bin, glass_food_drink_packaging) :- recommended_bin(?X, glass_bin), food_drink_container(?X).
+
+% Export one answer predicate per competency question when run in Nemo.
+@export recommended_bin :- csv{resource="cq1_bins.csv"}.
+@export separate_parts :- csv{resource="cq2_separate.csv"}.
+@export keep_lid_on :- csv{resource="cq3_lids.csv"}.
+@export not_paper_bin :- csv{resource="cq4_wet_cardboard.csv"}.
+@export package_advice :- csv{resource="cq5_partial_answers.csv"}.
+@export needs_information :- csv{resource="cq6_missing_information.csv"}.
+@export explanation :- csv{resource="cq7_explanations.csv"}.
